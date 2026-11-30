@@ -207,14 +207,14 @@ class EmailCleanser
 
     /**
      * Where INVALID_EMAIL goes for a customer: "<first identifier>@noemail.com", in the order given
-     * (document, service_uid, telephone). The first one that isn't null is used; when it is empty, or
-     * there is none, it stays INVALID_EMAIL.
+     * (document, service_uid, telephone). Empty identifiers are skipped, as in woowup-php-client v1;
+     * when there is none, it stays INVALID_EMAIL.
      */
     public static function noemailFor(...$ids): string
     {
         foreach ($ids as $id) {
-            if ($id !== null) {
-                return $id ? $id . '@noemail.com' : self::INVALID_EMAIL;
+            if ($id) {
+                return $id . '@noemail.com';
             }
         }
 

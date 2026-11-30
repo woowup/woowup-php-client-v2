@@ -108,8 +108,9 @@ $casos = [
     [[null, null, '1155556666'], '1155556666@noemail.com'],
     [[null, null, null], 'noemail@noemail.com'],
     [[], 'noemail@noemail.com'],
-    // Igual que el ?? encadenado que reemplaza: el primer id no nulo decide, aunque esté vacío
-    [['', 'X1'], 'noemail@noemail.com'],
+    // Los vacíos se saltean, igual que en woowup-php-client v1
+    [['', 'X1'], 'X1@noemail.com'],
+    [['', null, ''], 'noemail@noemail.com'],
 ];
 foreach ($casos as [$ids, $esperado]) {
     $out = EmailCleanser::noemailFor(...$ids);
