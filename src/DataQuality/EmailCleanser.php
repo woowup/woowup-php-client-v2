@@ -2,12 +2,11 @@
 
 namespace WoowUpV2\DataQuality;
 
+use WoowUpV2\DataQuality\EmailProviders\EmailProvider;
+use WoowUpV2\DataQuality\EmailProviders\GmailProvider;
+use WoowUpV2\DataQuality\EmailProviders\MicrosoftProvider;
 use WoowUpV2\DataQuality\Formatters\EmailFormatter;
 use WoowUpV2\DataQuality\Tld\TldCorrector;
-use WoowUpV2\DataQuality\Validators\GenericEmailValidator;
-use WoowUpV2\DataQuality\Validators\LengthValidator;
-use WoowUpV2\DataQuality\Validators\RepeatedValidator;
-use WoowUpV2\DataQuality\Validators\SequenceValidator;
 
 /**
  * Email address sanitizer and validator
@@ -18,8 +17,8 @@ use WoowUpV2\DataQuality\Validators\SequenceValidator;
  * 3. Clean VTEX platform emails
  * 4. Extract user and domain parts
  * 5. Reject generic filler users (no@, nosesabe@... on any domain; test@, mail@, sin@... on free mail)
- * 6. Detect and reject mixed domains (Gmail + other provider)
- * 7. Correct Gmail typos and validate Gmail users
+ * 6. Detect and reject mixed domains (Gmail + other provider; Microsoft + other provider when enabled)
+ * 7. Correct provider typos (Gmail; Microsoft when enabled) and validate the user with that provider's rules
  * 8. Return sanitized email, false if invalid, or INVALID_EMAIL if unrecoverable
  */
 class EmailCleanser
@@ -89,24 +88,23 @@ class EmailCleanser
     const ADDRESS_PATTERN = '/@[^@\s]+[.,][a-z]{2,}/i';
 
     private $formatter;
-    private $validators;
     private $emailUser;
     private $emailDomain;
     private ?TldCorrector $tldCorrector;
     private bool $tldWasCorrected = false;
+    private bool $validatedByProvider = false;
+    private ?MicrosoftProvider $microsoftProvider;
+    /** @var EmailProvider[] */
+    private array $providers;
 
-    public function __construct(?TldCorrector $tldCorrector = null)
+    public function __construct(?TldCorrector $tldCorrector = null, bool $validateMicrosoft = false)
     {
-        $this->formatter = new EmailFormatter();
-        $this->validators = [
-            new LengthValidator(6, 30),
-            new RepeatedValidator(6, false),
-            new SequenceValidator(7, 6, false),
-            new GenericEmailValidator(),
-        ];
-        $this->emailDomain    = null;
-        $this->emailUser      = null;
-        $this->tldCorrector   = $tldCorrector;
+        $this->formatter         = new EmailFormatter();
+        $this->emailDomain       = null;
+        $this->emailUser         = null;
+        $this->tldCorrector      = $tldCorrector;
+        $this->microsoftProvider = $validateMicrosoft ? new MicrosoftProvider() : null;
+        $this->providers         = array_filter([new GmailProvider(), $this->microsoftProvider]);
     }
 
     public function wasTldCorrected(): bool
@@ -115,11 +113,21 @@ class EmailCleanser
     }
 
     /**
+     * Whether the last sanitize() returned an address checked against its provider's rules (Gmail,
+     * Microsoft): only those get email_validated / email_cleaned.
+     */
+    public function wasValidatedByProvider(): bool
+    {
+        return $this->validatedByProvider;
+    }
+
+    /**
      * Sanitizes an email: cleans, normalizes and validates.
      */
     public function sanitize($email)
     {
         $this->tldWasCorrected = false;
+        $this->validatedByProvider = false;
 
         if (!$this->isValidInput($email)) {
             return false;
@@ -164,7 +172,14 @@ class EmailCleanser
             return false;
         }
 
-        if ($this->tldCorrector !== null && !$this->isGmailDomain()) {
+        foreach ($this->providers as $provider) {
+            $domain = $provider->canonicalDomain($this->emailDomain);
+            if ($domain !== null) {
+                return $this->sanitizeProviderEmail($provider, $domain);
+            }
+        }
+
+        if ($this->tldCorrector !== null) {
             $result = $this->tldCorrector->correct($this->emailDomain);
             if ($result->isIrrecoverable) {
                 return false;
@@ -173,10 +188,6 @@ class EmailCleanser
                 $this->emailDomain    = $result->correctedDomain;
                 $this->tldWasCorrected = true;
             }
-        }
-
-        if ($this->isGmailDomain()) {
-            return $this->sanitizeGmailEmail();
         }
 
         // Pre-TLD-correction behavior returned the raw input; kept as-is when the
@@ -289,7 +300,8 @@ class EmailCleanser
         $lowerEmail = mb_strtolower($email);
         $domainPart = $this->getDomainPart($lowerEmail);
 
-        if ($this->hasMixedDomains($domainPart)) {
+        if ($this->hasMixedDomains($domainPart)
+            || ($this->microsoftProvider !== null && $this->microsoftProvider->hasMixedDomains($domainPart))) {
             $this->resetEmailParts();
             return;
         }
@@ -329,11 +341,6 @@ class EmailCleanser
     private function hasValidParts(): bool
     {
         return $this->emailUser !== null && $this->emailDomain !== null;
-    }
-
-    private function isGmailDomain(): bool
-    {
-        return $this->emailDomain === '@gmail.com';
     }
 
     private function removeMailtoPrefix(string $email): string
@@ -387,7 +394,10 @@ class EmailCleanser
         return in_array(mb_strtolower($this->emailDomain), self::INVALID_DOMAINS, true);
     }
 
-    private function sanitizeGmailEmail()
+    /**
+     * @return string|false
+     */
+    private function sanitizeProviderEmail(EmailProvider $provider, string $domain)
     {
         $this->emailUser = mb_strtolower(trim($this->emailUser));
         $cleanedUserEmail = $this->formatter->clean($this->emailUser);
@@ -396,22 +406,46 @@ class EmailCleanser
             return $cleanedUserEmail;
         }
 
-        if (!$this->validateGmailUser($cleanedUserEmail)) {
-            return false;
-        }
-
-        $this->emailUser = $cleanedUserEmail;
-        return $cleanedUserEmail . '@gmail.com';
-    }
-
-    private function validateGmailUser(string $userEmail): bool
-    {
-        foreach ($this->validators as $validator) {
-            if (!$validator->validate($userEmail)) {
+        foreach ($provider->validators() as $validator) {
+            if (!$validator->validate($cleanedUserEmail)) {
                 return false;
             }
         }
-        return true;
+
+        if ($provider instanceof MicrosoftProvider) {
+            $domain = $this->correctMicrosoftTld($domain);
+            if ($domain === null) {
+                return false;
+            }
+        }
+
+        $this->emailUser   = $cleanedUserEmail;
+        $this->emailDomain = $domain;
+        $this->validatedByProvider = true;
+
+        return $cleanedUserEmail . $domain;
+    }
+
+    /**
+     * Country suffixes are left alone: the TldCorrector's denylist would turn the real "hotmail.co"
+     * (Colombia) into "hotmail.com". Only a 3-letter suffix the provider didn't fix ("cim") goes to it.
+     */
+    private function correctMicrosoftTld(string $domain): ?string
+    {
+        if ($this->tldCorrector === null || preg_match('/\.[a-z]{2}$/', $domain)) {
+            return $domain;
+        }
+
+        $result = $this->tldCorrector->correct($domain);
+        if ($result->isIrrecoverable) {
+            return null;
+        }
+        if ($result->wasCorrected) {
+            $this->tldWasCorrected = true;
+            return $result->correctedDomain;
+        }
+
+        return $domain;
     }
 
     private function isVtexHashEmail(string $email): bool
