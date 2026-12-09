@@ -220,10 +220,7 @@ class UserModel implements \JsonSerializable
                 return $this;
             }
 
-            $emailDomain = $this->cleanser->email->getEmailDomain();
-            $isGmail = ($emailDomain === '@gmail.com');
-
-            if (!$isGmail) {
+            if (!$this->cleanser->email->wasValidatedByProvider()) {
                 if ($originalEmail !== $cleanedEmail) {
                     $this->email = $cleanedEmail;
                     if ($this->cleanser->email->wasTldCorrected()) {
