@@ -103,7 +103,7 @@ class EmailCleanser
         $this->emailUser         = null;
         $this->tldCorrector      = $tldCorrector;
         $this->providers         = $validateMicrosoft
-            ? [new GmailProvider(), new MicrosoftProvider()]
+            ? [new GmailProvider(), new MicrosoftProvider(self::GMAIL_DOMAINS)]
             : [new GmailProvider()];
     }
 
