@@ -93,7 +93,6 @@ class EmailCleanser
     private ?TldCorrector $tldCorrector;
     private bool $tldWasCorrected = false;
     private bool $validatedByProvider = false;
-    private ?MicrosoftProvider $microsoftProvider;
     /** @var EmailProvider[] */
     private array $providers;
 
@@ -103,8 +102,9 @@ class EmailCleanser
         $this->emailDomain       = null;
         $this->emailUser         = null;
         $this->tldCorrector      = $tldCorrector;
-        $this->microsoftProvider = $validateMicrosoft ? new MicrosoftProvider() : null;
-        $this->providers         = array_filter([new GmailProvider(), $this->microsoftProvider]);
+        $this->providers         = $validateMicrosoft
+            ? [new GmailProvider(), new MicrosoftProvider()]
+            : [new GmailProvider()];
     }
 
     public function wasTldCorrected(): bool
@@ -178,8 +178,8 @@ class EmailCleanser
         }
 
         if ($this->tldCorrector !== null) {
-            if ($this->microsoftProvider !== null) {
-                $this->emailDomain = $this->microsoftProvider->withBrandFixed($this->emailDomain);
+            foreach ($this->providers as $provider) {
+                $this->emailDomain = $provider->withBrandFixed($this->emailDomain);
             }
 
             $result = $this->tldCorrector->correct($this->emailDomain);
@@ -189,12 +189,12 @@ class EmailCleanser
             if ($result->wasCorrected) {
                 $this->emailDomain    = $result->correctedDomain;
                 $this->tldWasCorrected = true;
+            }
 
-                // "hotmail.c" only becomes a Microsoft domain here, and still has to pass its user rules.
-                $providerResult = $this->sanitizeWithProvider();
-                if ($providerResult !== null) {
-                    return $providerResult;
-                }
+            // "hotmail.c" only becomes a Microsoft domain here, and still has to pass its user rules.
+            $providerResult = $this->sanitizeWithProvider();
+            if ($providerResult !== null) {
+                return $providerResult;
             }
         }
 
@@ -308,8 +308,7 @@ class EmailCleanser
         $lowerEmail = mb_strtolower($email);
         $domainPart = $this->getDomainPart($lowerEmail);
 
-        if ($this->hasMixedDomains($domainPart)
-            || ($this->microsoftProvider !== null && $this->microsoftProvider->hasMixedDomains($domainPart))) {
+        if ($this->hasMixedDomains($domainPart) || $this->hasProviderMixedDomains($domainPart)) {
             $this->resetEmailParts();
             return;
         }
@@ -396,7 +395,7 @@ class EmailCleanser
         // "a@a.com", "test@test.com": the domain repeats the filler user, so it is no company's mailbox
         return $root === $user
             || in_array($root, self::FREE_MAIL_ROOTS, true)
-            || ($this->microsoftProvider !== null && $this->microsoftProvider->canonicalDomain($domain) !== null);
+            || $this->ownedByProvider($domain);
     }
 
     private function isInvalidDomain(): bool
@@ -437,11 +436,13 @@ class EmailCleanser
             }
         }
 
-        if ($provider instanceof MicrosoftProvider) {
-            $domain = $this->correctMicrosoftTld($domain);
-            if ($domain === null) {
-                return false;
-            }
+        $finalDomain = $provider->finalizeDomain($domain, $this->tldCorrector);
+        if ($finalDomain === null) {
+            return false;
+        }
+        if ($finalDomain !== $domain) {
+            $this->tldWasCorrected = true;
+            $domain = $finalDomain;
         }
 
         $this->emailUser   = $cleanedUserEmail;
@@ -451,28 +452,26 @@ class EmailCleanser
         return $cleanedUserEmail . $domain;
     }
 
-    /**
-     * A real country suffix is left alone: the TldCorrector's denylist would turn "hotmail.co" (Colombia)
-     * into "hotmail.com".
-     */
-    private function correctMicrosoftTld(string $domain): ?string
+    private function ownedByProvider(string $emailDomain): bool
     {
-        $suffix = substr($domain, strrpos($domain, '.') + 1);
-
-        if ($this->tldCorrector === null || (strlen($suffix) === 2 && $this->tldCorrector->isValidTld($suffix))) {
-            return $domain;
+        foreach ($this->providers as $provider) {
+            if ($provider->canonicalDomain($emailDomain) !== null) {
+                return true;
+            }
         }
 
-        $result = $this->tldCorrector->correct($domain);
-        if ($result->isIrrecoverable) {
-            return null;
-        }
-        if ($result->wasCorrected) {
-            $this->tldWasCorrected = true;
-            return $result->correctedDomain;
+        return false;
+    }
+
+    private function hasProviderMixedDomains(string $domainPart): bool
+    {
+        foreach ($this->providers as $provider) {
+            if ($provider->hasMixedDomains($domainPart)) {
+                return true;
+            }
         }
 
-        return $domain;
+        return false;
     }
 
     private function isVtexHashEmail(string $email): bool

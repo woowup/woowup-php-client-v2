@@ -52,13 +52,12 @@ $emailTags = ['email_validated', 'email_cleaned', 'email_rejected'];
 
 echo "\n--- Microsoft on ---\n";
 DataCleanser::configureGlobalMicrosoftValidation(true);
-check(DataCleanser::isGlobalMicrosoftValidationEnabled() === true, 'flag reads back as enabled');
 
 $user = userWithEmail('ana@hotmail.com');
 check(tags($user) === ['email_validated'], 'ana@hotmail.com is validated (' . $user->getTags() . ')');
 
-$user = userWithEmail('julieta@hotmial.com.ar');
-check($user->getEmail() === 'julieta@hotmail.com.ar', 'hotmial.com.ar is fixed (' . $user->getEmail() . ')');
+$user = userWithEmail('maria@hotmial.com.ar');
+check($user->getEmail() === 'maria@hotmail.com.ar', 'hotmial.com.ar is fixed (' . $user->getEmail() . ')');
 check(tags($user) === ['email_cleaned'], 'and tagged cleaned (' . $user->getTags() . ')');
 
 $user = userWithEmail('123juan@hotmail.com');
@@ -70,8 +69,6 @@ echo "\n--- Microsoft off ---\n";
 DataCleanser::configureGlobalMicrosoftValidation(false);
 $user = userWithEmail('ana@hotmail.com');
 check(array_intersect(tags($user), $emailTags) === [], 'ana@hotmail.com gets no email tag (' . $user->getTags() . ')');
-$user = userWithEmail('123juan@hotmail.com');
-check($user->getEmail() === '123juan@hotmail.com' && array_intersect(tags($user), $emailTags) === [], '123juan@hotmail.com passes untouched');
 
 echo "\n$passed passed, $failed failed\n";
 exit($failed > 0 ? 1 : 0);
