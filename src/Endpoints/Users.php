@@ -196,48 +196,42 @@ class Users extends Endpoint
      * 410). The API matches the start of first and last name, email, service_uid, telephone and
      * document, with no ORDER BY: callers looking for one exact value have to filter the result, and
      * a full page cannot be paged through without skipping rows. A limit above what the API returns
-     * is refused, since the capped page would look complete to a caller checking for a full one.
+     * is refused, since the capped page would look complete to a caller checking for a full one. So
+     * are '' and '0', which the API skips with an empty page that would read as no match, and blanks.
      *
      * @return \WoowUpV2\Models\UserModel[]|false
      */
     public function realtimeSearch($search, $limit = 25)
     {
+        if (trim((string) $search) === '' || (string) $search === '0') {
+            throw new \InvalidArgumentException("realtime-search needs a search the API runs, got '$search'");
+        }
+
         if ($limit < 1 || $limit > self::REALTIME_SEARCH_MAX_LIMIT) {
             throw new \InvalidArgumentException("realtime-search takes a limit from 1 to " . self::REALTIME_SEARCH_MAX_LIMIT . ", got $limit");
         }
 
-        $response = $this->get($this->host . '/users/realtime-search', [
+        return $this->usersFromResponse($this->get($this->host . '/users/realtime-search', [
             'search' => $search,
             'limit'  => $limit,
-        ]);
-
-        if ($response->getStatusCode() == Endpoint::HTTP_OK) {
-            $data = json_decode($response->getBody());
-
-            if (isset($data->payload)) {
-                $result = [];
-                foreach ($data->payload as $value) {
-                    $result[] = \WoowUpV2\Models\UserModel::createFromJson(json_encode($value));
-                }
-
-                return $result;
-            }
-        }
-
-        return false;
+        ]));
     }
 
     public function search($page = 0, $limit = 25, $search = '', $include = '{}', $exclude = '{}', $segmentId = '')
     {
-        $response = $this->get($this->host . '/users/', [
+        return $this->usersFromResponse($this->get($this->host . '/users/', [
             'page'   => $page,
             'limit'  => $limit,
             'search' => $search,
             'include' => $include,
             'exclude' => $exclude,
             'segment_id' => $segmentId,
-        ]);
+        ]));
+    }
 
+    /** @return \WoowUpV2\Models\UserModel[]|false */
+    protected function usersFromResponse($response)
+    {
         if ($response->getStatusCode() == Endpoint::HTTP_OK) {
             $data = json_decode($response->getBody());
 

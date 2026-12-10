@@ -2,7 +2,7 @@
 
 /**
  * Users::findByUserAppId and Users::realtimeSearch: the request each one sends and what each
- * returns, through Guzzle's MockHandler. No network.
+ * returns, plus Users::search, which shares realtimeSearch's mapping. Guzzle's MockHandler, no network.
  *
  * Needs Guzzle: it uses vendor/autoload.php when there is one, or the autoloader passed in
  * GUZZLE_AUTOLOAD, and is skipped otherwise.
@@ -60,6 +60,16 @@ function query($transaction)
     return $query;
 }
 
+function refusedWithoutRequest(callable $call, $label)
+{
+    try {
+        $call(mockedClient([], $history)->users);
+        check(false, "$label is refused");
+    } catch (\InvalidArgumentException $e) {
+        check($history === [], "$label is refused without a request");
+    }
+}
+
 echo "findByUserAppId\n";
 
 $found = mockedClient([new Response(200, [], '{"code":"ok","payload":{"userapp_id":123,"email":"ana@x.com"}}')], $history)->users->findByUserAppId(123);
@@ -74,12 +84,7 @@ try {
 }
 
 foreach ([0, 'abc', -5, '12abc'] as $invalid) {
-    try {
-        mockedClient([], $history)->users->findByUserAppId($invalid);
-        check(false, 'an id that is not a positive integer is refused: ' . var_export($invalid, true));
-    } catch (\InvalidArgumentException $e) {
-        check($history === [], 'an id that is not a positive integer is refused without a request: ' . var_export($invalid, true));
-    }
+    refusedWithoutRequest(function ($users) use ($invalid) { return $users->findByUserAppId($invalid); }, 'an id that is not a positive integer (' . var_export($invalid, true) . ')');
 }
 
 echo "realtimeSearch\n";
@@ -94,14 +99,22 @@ check(is_array($result) && count($result) === 2 && $result[1] instanceof UserMod
 mockedClient([new Response(200, [], '{"code":"ok","payload":[]}')], $history)->users->realtimeSearch('ana@x.com');
 check(query($history[0])['limit'] === '25', 'asks for 25 by default, like the API');
 
+check(mockedClient([new Response(200, [], '{"code":"ok"}')], $history)->users->realtimeSearch('ana') === false, 'returns false when the answer has no payload');
+
+// A capped page would be taken as the whole answer.
 foreach ([0, 101] as $limit) {
-    try {
-        mockedClient([], $history)->users->realtimeSearch('ana@x.com', $limit);
-        check(false, "a limit outside 1-100 is refused: $limit");
-    } catch (\InvalidArgumentException $e) {
-        check($history === [], "a limit outside 1-100 is refused without a request, so an empty or capped page is never taken as the whole answer: $limit");
-    }
+    refusedWithoutRequest(function ($users) use ($limit) { return $users->realtimeSearch('ana@x.com', $limit); }, "a limit outside 1-100 ($limit)");
 }
+// The API skips '' and '0' with an empty page that would read as no match; blanks find nobody useful.
+foreach (['', '   ', null, '0'] as $search) {
+    refusedWithoutRequest(function ($users) use ($search) { return $users->realtimeSearch($search); }, 'a blank or falsy search (' . var_export($search, true) . ')');
+}
+
+echo "search\n";
+
+$models = mockedClient([new Response(200, [], $payload)], $history)->users->search(0, 25, 'ana');
+check(is_array($models) && count($models) === 2 && $models[0] instanceof UserModel && $models[0]->getUserappId() === 1, 'returns one UserModel per customer, like realtimeSearch');
+check(mockedClient([new Response(200, [], '{"code":"ok"}')], $history)->users->search() === false, 'returns false when the answer has no payload');
 
 echo "\n---\nPassed: $passed\nFailed: $failed\n";
 exit($failed > 0 ? 1 : 0);
