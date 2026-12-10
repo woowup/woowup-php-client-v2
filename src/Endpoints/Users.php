@@ -6,6 +6,9 @@ namespace WoowUpV2\Endpoints;
  */
 class Users extends Endpoint
 {
+    // GET /users/realtime-search answers at most this many per page, whatever limit it is sent.
+    protected const REALTIME_SEARCH_MAX_LIMIT = 100;
+
     protected static $DEFAULT_IDENTITY = [
         'document'    => '',
         'email'       => '',
@@ -160,17 +163,75 @@ class Users extends Endpoint
         return false;
     }
 
+    /**
+     * Looks a customer up by its userapp_id, which the API takes as is: a numeric id in
+     * GET /users/{id} is the userapp_id, anything else is decoded as a base64 service_uid. A
+     * customer that does not exist or was deleted answers 404, which is thrown like in find(). An id
+     * that is not a positive integer is refused here, because GET /users/0 would answer that same
+     * 404 and a caller checking that a customer is gone would take it as proof.
+     *
+     * @return \WoowUpV2\Models\UserModel|false
+     */
+    public function findByUserAppId($userAppId)
+    {
+        if (!ctype_digit((string) $userAppId) || (int) $userAppId <= 0) {
+            throw new \InvalidArgumentException("Invalid userapp_id: '$userAppId'");
+        }
+
+        $response = $this->get($this->host . '/users/' . (int) $userAppId, []);
+
+        if ($response->getStatusCode() == Endpoint::HTTP_OK) {
+            $data = json_decode($response->getBody());
+
+            if (isset($data->payload)) {
+                return \WoowUpV2\Models\UserModel::createFromJson(json_encode($data->payload));
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The first page of live customers matching a search (search() hits GET /users, which answers
+     * 410). The API matches the start of first and last name, email, service_uid, telephone and
+     * document, with no ORDER BY: callers looking for one exact value have to filter the result, and
+     * a full page cannot be paged through without skipping rows. A limit above what the API returns
+     * is refused, since the capped page would look complete to a caller checking for a full one. So
+     * are '' and '0', which the API skips with an empty page that would read as no match, and blanks.
+     *
+     * @return \WoowUpV2\Models\UserModel[]|false
+     */
+    public function realtimeSearch($search, $limit = 25)
+    {
+        if (trim((string) $search) === '' || (string) $search === '0') {
+            throw new \InvalidArgumentException("realtime-search needs a search the API runs, got '$search'");
+        }
+
+        if ($limit < 1 || $limit > self::REALTIME_SEARCH_MAX_LIMIT) {
+            throw new \InvalidArgumentException("realtime-search takes a limit from 1 to " . self::REALTIME_SEARCH_MAX_LIMIT . ", got $limit");
+        }
+
+        return $this->usersFromResponse($this->get($this->host . '/users/realtime-search', [
+            'search' => $search,
+            'limit'  => $limit,
+        ]));
+    }
+
     public function search($page = 0, $limit = 25, $search = '', $include = '{}', $exclude = '{}', $segmentId = '')
     {
-        $response = $this->get($this->host . '/users/', [
+        return $this->usersFromResponse($this->get($this->host . '/users/', [
             'page'   => $page,
             'limit'  => $limit,
             'search' => $search,
             'include' => $include,
             'exclude' => $exclude,
             'segment_id' => $segmentId,
-        ]);
+        ]));
+    }
 
+    /** @return \WoowUpV2\Models\UserModel[]|false */
+    protected function usersFromResponse($response)
+    {
         if ($response->getStatusCode() == Endpoint::HTTP_OK) {
             $data = json_decode($response->getBody());
 
