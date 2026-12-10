@@ -24,6 +24,7 @@ class DataCleanser
     public $customAttributes;
 
     private static ?TldCorrector $globalTldCorrector = null;
+    private static bool $globalMicrosoftValidation = false;
 
     /**
      * Configure a TldCorrector that will be used by all DataCleanser instances created afterwards.
@@ -47,14 +48,28 @@ class DataCleanser
         return self::$globalTldCorrector;
     }
 
+    /**
+     * Same lifecycle as configureGlobalTldCorrector(): applies to DataCleanser instances created afterwards,
+     * and callers processing several accounts in one process set it again for every account.
+     */
+    public static function configureGlobalMicrosoftValidation(bool $enabled): void
+    {
+        self::$globalMicrosoftValidation = $enabled;
+    }
+
+    public static function isGlobalMicrosoftValidationEnabled(): bool
+    {
+        return self::$globalMicrosoftValidation;
+    }
+
     public function setTldCorrector(TldCorrector $corrector): void
     {
-        $this->email = new EmailCleanser($corrector);
+        $this->email = new EmailCleanser($corrector, self::$globalMicrosoftValidation);
     }
 
     public function __construct()
     {
-        $this->email            = new EmailCleanser(self::$globalTldCorrector);
+        $this->email            = new EmailCleanser(self::$globalTldCorrector, self::$globalMicrosoftValidation);
         $this->names            = new NamesCleanser();
         $this->telephone        = new TelephoneCleanser();
         $this->street           = new StreetCleanser();
