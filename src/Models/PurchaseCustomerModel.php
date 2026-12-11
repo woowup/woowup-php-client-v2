@@ -28,7 +28,7 @@ class PurchaseCustomerModel implements \JsonSerializable
 
     // Filler addresses that already come like this from the source, not a typo of a real one,
     // matched as the end of the email.
-    const GENERIC_EMAIL_SUFFIXES = ['@noemail.com', '@mail.mercadolibre.com', 'noreply@mercadolibre.com'];
+    const GENERIC_EMAIL_SUFFIXES = ['@noemail.com', ...EmailCleanser::INVALID_EMAIL_SUFFIXES];
 
     private $service_uid;
     private $document;
