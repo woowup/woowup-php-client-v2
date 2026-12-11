@@ -31,10 +31,15 @@ class TelephoneFormatter
 
     private $countryIso3;
 
+    /** COUNTRY_CODE plus the account's own code, so a code missing from that list is known only for that account. */
+    private $countryCodes;
+
 	public function __construct(?string $countryIso3 = null)
 	{
 		$this->characterCleanser = new CharacterCleanser();
 		$this->countryIso3 = $countryIso3;
+		$accountCode = self::LOCAL_FORMAT[$countryIso3]['code'] ?? null;
+		$this->countryCodes = $accountCode === null ? self::COUNTRY_CODE : array_merge(self::COUNTRY_CODE, [$accountCode]);
 	}
 
     /**
@@ -111,7 +116,7 @@ class TelephoneFormatter
         $hasPlus = $telephone[0] === '+';
         $cleanNumber = $hasPlus ? substr($telephone, 1) : $telephone;
 
-        foreach (self::COUNTRY_CODE as $code) {
+        foreach ($this->countryCodes as $code) {
             if (strpos($cleanNumber, $code . $code) === 0) {
                 $cleanNumber = substr($cleanNumber, strlen($code));
                 return $hasPlus ? '+' . $cleanNumber : $cleanNumber;
@@ -211,7 +216,7 @@ class TelephoneFormatter
             return $withCode;
         }
 
-        foreach ($this->countryCodes() as $countryCode) {
+        foreach ($this->countryCodes as $countryCode) {
             if (strpos($telephone, $countryCode) === 0) {
                 return '+' . $telephone;
             }
@@ -219,14 +224,6 @@ class TelephoneFormatter
 
 		return $telephone;
 	}
-
-    /** The account's own code counts too: 507 is only known when the account is Panama's. */
-    private function countryCodes(): array
-    {
-        $accountCode = self::LOCAL_FORMAT[$this->countryIso3]['code'] ?? null;
-
-        return $accountCode === null ? self::COUNTRY_CODE : array_merge(self::COUNTRY_CODE, [$accountCode]);
-    }
 
     /**
      * Runs before the generic country-code check: an Ecuadorian landline "59812345" is not Uruguay's.
@@ -258,7 +255,7 @@ class TelephoneFormatter
      */
     private function removeTrunkZero(string $telephone): string
     {
-        return preg_replace('/^\+(' . implode('|', self::COUNTRY_CODE) . ')0(\d{8,})$/', '+$1$2', $telephone);
+        return preg_replace('/^\+(' . implode('|', $this->countryCodes) . ')0(\d{8,})$/', '+$1$2', $telephone);
     }
 
     /**

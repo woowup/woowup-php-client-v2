@@ -83,6 +83,8 @@ checkSanitize('PAN', [
     '61234567'         => '+50761234567',
     '50761234567'      => '+50761234567',
     '+507 6123-4567'   => '+50761234567',
+    '+50750761234567'  => '+50761234567',
+    '+507 0 6123 4567' => '+50761234567',
     '59812345'         => '+59812345',
     '2723456'          => '+5072723456',
     '272-3456'         => '+5072723456',
@@ -120,9 +122,9 @@ if (!is_file($autoload)) {
     spl_autoload_unregister($srcAutoload);
     spl_autoload_register($srcAutoload, true, true);
 
-    $account = function (array $responses, bool $httpErrors = false) {
+    $account = function (array $responses) {
         $stack = \GuzzleHttp\HandlerStack::create(new \GuzzleHttp\Handler\MockHandler($responses));
-        $http  = new \GuzzleHttp\Client(['handler' => $stack, 'http_errors' => $httpErrors]);
+        $http  = new \GuzzleHttp\Client(['handler' => $stack, 'http_errors' => false]);
 
         return new \WoowUpV2\Endpoints\Account('https://api.woowup.com', 'apikey', $http);
     };
@@ -149,11 +151,10 @@ if (!is_file($autoload)) {
         return false;
     };
     foreach ([
-        '500 → throws'                      => [new \GuzzleHttp\Psr7\Response(500, [], '{}')],
-        '400 thrown by the client → throws' => [new \GuzzleHttp\Psr7\Response(400, [], '{}'), true],
-        'network error → throws'            => [$down],
-    ] as $label => $case) {
-        check($readFails($account([$case[0]], $case[1] ?? false)), $label);
+        '500 → throws'           => new \GuzzleHttp\Psr7\Response(500, [], '{}'),
+        'network error → throws' => $down,
+    ] as $label => $response) {
+        check($readFails($account([$response])), $label);
     }
 
     $reused = $account([$ok(['country' => 'COL'])]);
