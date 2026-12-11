@@ -2,8 +2,9 @@
 
 /**
  * MercadoLibre's noreply address is no customer's inbox: sanitize() rejects any email ending in
- * noreply@mercadolibre.com, in any case, so UserModel keeps it with mailing disabled. Every other
- * @mercadolibre.com address goes through the usual validation.
+ * noreply@mercadolibre.com, in any case, so UserModel keeps it with mailing disabled. A purchase's
+ * customer, which has no mailing setting, keeps it as generic, like MercadoLibre's proxy addresses.
+ * Every other @mercadolibre.com address goes through the usual validation.
  *
  * Run: php tests/EmailCleanserMercadoLibreNoreplyTest.php
  */
@@ -20,6 +21,7 @@ spl_autoload_register(function ($class) {
 });
 
 use WoowUpV2\DataQuality\EmailCleanser;
+use WoowUpV2\Models\PurchaseCustomerModel;
 use WoowUpV2\Models\UserModel;
 
 // setEmail() warns with E_USER_WARNING when it rejects an email.
@@ -60,6 +62,10 @@ $user->validate();
 $data = json_decode(json_encode($user), true);
 check(($data['email'] ?? null) === 'NoReply@MercadoLibre.com', 'UserModel keeps the email (' . var_export($data['email'] ?? null, true) . ')');
 check(($data['mailing_enabled'] ?? null) === 'disabled', 'and disables its mailing (' . var_export($data['mailing_enabled'] ?? null, true) . ')');
+
+$customer = (new PurchaseCustomerModel())->setDocument('30123456')->setEmail('NoReply@MercadoLibre.com');
+check($customer->getEmail() === 'noreply@mercadolibre.com', 'PurchaseCustomerModel keeps the email (' . var_export($customer->getEmail(), true) . ')');
+check($customer->getEmailStatus() === PurchaseCustomerModel::STATUS_GENERIC, 'as generic (' . var_export($customer->getEmailStatus(), true) . ')');
 
 echo "\n$passed passed, $failed failed\n";
 exit($failed > 0 ? 1 : 0);

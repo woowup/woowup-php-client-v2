@@ -26,8 +26,9 @@ class PurchaseCustomerModel implements \JsonSerializable
     const EMAIL_MAX_LENGTH     = 128;
     const TELEPHONE_MAX_LENGTH = 50;
 
-    // Filler addresses that already come like this from the source, not a typo of a real one.
-    const GENERIC_EMAIL_DOMAINS = ['@noemail.com', '@mail.mercadolibre.com'];
+    // Filler addresses that already come like this from the source, not a typo of a real one,
+    // matched as the end of the email.
+    const GENERIC_EMAIL_SUFFIXES = ['@noemail.com', '@mail.mercadolibre.com', 'noreply@mercadolibre.com'];
 
     private $service_uid;
     private $document;
@@ -272,8 +273,8 @@ class PurchaseCustomerModel implements \JsonSerializable
     {
         $email = mb_strtolower(trim($email));
 
-        foreach (self::GENERIC_EMAIL_DOMAINS as $domain) {
-            if (substr($email, -strlen($domain)) === $domain) {
+        foreach (self::GENERIC_EMAIL_SUFFIXES as $suffix) {
+            if (substr($email, -strlen($suffix)) === $suffix) {
                 return true;
             }
         }
