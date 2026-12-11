@@ -26,7 +26,7 @@ class TelephoneFormatter
     private const LOCAL_FORMAT = [
         'COL' => ['code' => '57',  'local' => '/^(3\d{9}|60\d{8})$/'],
         'ECU' => ['code' => '593', 'local' => '/^0?(9\d{8}|[2-7]\d{7})$/'],
-        'PAN' => ['code' => '507', 'local' => '/^6\d{7}$/'],
+        'PAN' => ['code' => '507', 'local' => '/^(6\d{7}|[2-9]\d{6})$/'],
     ];
 
     private $countryIso3;

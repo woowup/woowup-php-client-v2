@@ -84,12 +84,16 @@ checkSanitize('PAN', [
     '50761234567'      => '+50761234567',
     '+507 6123-4567'   => '+50761234567',
     '59812345'         => '+59812345',
-    '2723456'          => false,
+    '2723456'          => '+5072723456',
+    '272-3456'         => '+5072723456',
+    '+507 272-3456'    => '+5072723456',
+    '5072723456'       => '+5072723456',
 ]);
 
 echo "\n-- a local number that is fake without the code stays rejected --\n";
 checkSanitize('COL', ['1234567890' => false, '3001234567' => false]);
 checkSanitize('ECU', ['0987654321' => false, '56789012' => false, '54321098' => false]);
+checkSanitize('PAN', ['2222222' => false, '723456' => false]);
 
 echo "\n-- no country, through TelephoneFormatter::clean(): as before --\n";
 checkClean([

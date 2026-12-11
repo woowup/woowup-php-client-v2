@@ -81,12 +81,10 @@ class TelephoneCleanser
 			return false;
 		}
 
-		// When the account's code was added, the validators judge the number without that code: the "+"
-		// hides it from SequenceValidator and the code can form a run of repeated digits with it.
 		$withoutAccountCode = $this->countrylessFormatter !== null ? $this->countrylessFormatter->clean($telephone) : $cleanedTelephone;
 		$valid = $withoutAccountCode === $cleanedTelephone
 			? $this->passesValidators($cleanedTelephone)
-			: $this->isPlausible(ltrim($withoutAccountCode, '+'));
+			: $this->passesValidatorsWithAddedCode(ltrim($withoutAccountCode, '+'), ltrim($cleanedTelephone, '+'));
 
 		if (!$valid) {
 			return false;
@@ -153,6 +151,26 @@ class TelephoneCleanser
 		}
 
 		return false;
+	}
+
+	/**
+	 * The validators judge the number without the account's code: the "+" hides it from SequenceValidator and
+	 * the code can form a run of repeated digits with it. Only the length is the full number's, so a 7-digit
+	 * Panama landline is valid once it has its code.
+	 */
+	private function passesValidatorsWithAddedCode(string $local, string $withCode): bool
+	{
+		if (!ctype_digit($local)) {
+			return false;
+		}
+
+		foreach ($this->validators as $validator) {
+			if (!$validator->validate($validator instanceof LengthValidator ? $withCode : $local)) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	private function passesValidators(string $telephone): bool
