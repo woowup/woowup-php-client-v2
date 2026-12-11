@@ -20,7 +20,7 @@ class TelephoneFormatter
 	private $characterCleanser;
 
     const COUNTRY_CODE = [
-        '54', '56', '57', '52', '51', '598', '595', '593', '58', '55', '591', '507'
+        '54', '56', '57', '52', '51', '598', '595', '593', '58', '55', '591'
     ];
 
     private const LOCAL_FORMAT = [
@@ -211,7 +211,7 @@ class TelephoneFormatter
             return $withCode;
         }
 
-        foreach (self::COUNTRY_CODE as $countryCode) {
+        foreach ($this->countryCodes() as $countryCode) {
             if (strpos($telephone, $countryCode) === 0) {
                 return '+' . $telephone;
             }
@@ -219,6 +219,14 @@ class TelephoneFormatter
 
 		return $telephone;
 	}
+
+    /** The account's own code counts too: 507 is only known when the account is Panama's. */
+    private function countryCodes(): array
+    {
+        $accountCode = self::LOCAL_FORMAT[$this->countryIso3]['code'] ?? null;
+
+        return $accountCode === null ? self::COUNTRY_CODE : array_merge(self::COUNTRY_CODE, [$accountCode]);
+    }
 
     /**
      * Runs before the generic country-code check: an Ecuadorian landline "59812345" is not Uruguay's.

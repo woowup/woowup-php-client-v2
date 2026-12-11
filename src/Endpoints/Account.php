@@ -46,8 +46,8 @@ class Account extends Endpoint
     }
 
     /**
-     * Kept after the first read, a failure included, like Users::multiIdentifiers(): a long-running
-     * worker sets it again on every message of a cached client, and a failing GET retries for minutes.
+     * Throws when GET /account cannot be read: a run that went on without the country would send the
+     * same telephone in another format, so the caller decides. Only an answer is kept.
      */
     public function country(): ?string
     {
@@ -55,12 +55,12 @@ class Account extends Endpoint
             return $this->country;
         }
 
-        try {
-            $country = $this->accountPayload()['country'] ?? null;
-        } catch (\Throwable $e) {
-            error_log('[WARNING] [WoowupClient] Could not read the account country from GET /account: ' . $e->getMessage());
-            $country = null;
+        $payload = $this->accountPayload();
+        if ($payload === null) {
+            throw new \RuntimeException('GET /account did not answer with a payload');
         }
+
+        $country = $payload['country'] ?? null;
 
         return $this->country = is_string($country) && preg_match('/^[A-Z]{3}$/', $country) ? $country : null;
     }

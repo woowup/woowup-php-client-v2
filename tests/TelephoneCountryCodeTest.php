@@ -99,7 +99,7 @@ echo "\n-- no country, through TelephoneFormatter::clean(): as before --\n";
 checkClean([
     '3001234567'   => '3001234567',
     '0987452163'   => '0987452163',
-    '50761234567'  => '+50761234567',
+    '50761234567'  => '50761234567',
 ]);
 
 echo "\n-- the purchase customer model --\n";
@@ -132,24 +132,37 @@ if (!is_file($autoload)) {
     $down = new \GuzzleHttp\Exception\ConnectException('down', new \GuzzleHttp\Psr7\Request('GET', '/account'));
 
     foreach ([
-        'country COL → COL'               => [$ok(['country' => 'COL']), 'COL'],
-        'no country → null'               => [$ok(['app_id' => 1]), null],
-        'lowercase country → null'        => [$ok(['country' => 'col']), null],
-        '500 → null'                      => [new \GuzzleHttp\Psr7\Response(500, [], '{}'), null],
-        '400 thrown by the client → null' => [new \GuzzleHttp\Psr7\Response(400, [], '{}'), null, true],
-        'network error → null'            => [$down, null],
+        'country COL → COL'        => [$ok(['country' => 'COL']), 'COL'],
+        'no country → null'        => [$ok(['app_id' => 1]), null],
+        'lowercase country → null' => [$ok(['country' => 'col']), null],
     ] as $label => $case) {
-        check($account([$case[0]], $case[2] ?? false)->country() === $case[1], $label);
+        check($account([$case[0]])->country() === $case[1], $label);
     }
 
+    $readFails = function ($account) {
+        try {
+            $account->country();
+        } catch (\Throwable $e) {
+            return true;
+        }
+
+        return false;
+    };
     foreach ([
-        'second call reuses the answer without another GET' => [[$ok(['country' => 'COL'])], 'COL'],
-        'second call reuses a failure without another GET'  => [[$down, $ok(['country' => 'COL'])], null],
+        '500 → throws'                      => [new \GuzzleHttp\Psr7\Response(500, [], '{}')],
+        '400 thrown by the client → throws' => [new \GuzzleHttp\Psr7\Response(400, [], '{}'), true],
+        'network error → throws'            => [$down],
     ] as $label => $case) {
-        $reused = $account($case[0]);
-        $reused->country();
-        check($reused->country() === $case[1], $label);
+        check($readFails($account([$case[0]], $case[1] ?? false)), $label);
     }
+
+    $reused = $account([$ok(['country' => 'COL'])]);
+    $reused->country();
+    check($reused->country() === 'COL', 'second call reuses the answer without another GET');
+
+    $retried = $account([$down, $ok(['country' => 'COL'])]);
+    $readFails($retried);
+    check($retried->country() === 'COL', 'a failure is not kept: the next call reads again');
 }
 
 echo "\n$passed passed, $failed failed\n";
