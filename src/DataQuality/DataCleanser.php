@@ -64,13 +64,13 @@ class DataCleanser
     }
 
     /**
-     * Account country (ISO 3166 alpha-3, e.g. "COL") used to give local telephones their country code.
+     * Account country (ISO 3166 alpha-3 in uppercase, e.g. "COL", as GET /account sends it) used to give local telephones their country code.
      * Same lifecycle as configureGlobalTldCorrector(): applies to DataCleanser instances created afterwards,
      * and callers processing several accounts in one process set it again for every account, passing null to clear.
      */
     public static function configureGlobalTelephoneCountry(?string $countryIso3): void
     {
-        self::$globalTelephoneCountry = $countryIso3 === null ? null : strtoupper($countryIso3);
+        self::$globalTelephoneCountry = $countryIso3;
     }
 
     public static function getGlobalTelephoneCountry(): ?string

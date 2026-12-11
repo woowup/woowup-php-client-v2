@@ -107,11 +107,6 @@ check(($customer->getRaw()['telephone'] ?? null) === '0991234567', 'raw.telephon
 check(($customer->getRaw()['telephone_status'] ?? null) === 'cleaned', 'raw.telephone_status = cleaned');
 check(DataCleanser::getGlobalTelephoneCountry() === null, 'the global country is cleared');
 
-DataCleanser::configureGlobalTelephoneCountry('ecu');
-$lowercase = (new PurchaseCustomerModel())->setTelephone('0991234567');
-DataCleanser::configureGlobalTelephoneCountry(null);
-check($lowercase->getTelephone() === '+593991234567', "country 'ecu' works as 'ECU'");
-
 echo "\n-- Account::country() --\n";
 $autoload = getenv('GUZZLE_AUTOLOAD') ?: __DIR__ . '/../vendor/autoload.php';
 if (!is_file($autoload)) {
@@ -121,37 +116,36 @@ if (!is_file($autoload)) {
     spl_autoload_unregister($srcAutoload);
     spl_autoload_register($srcAutoload, true, true);
 
-    $country = function ($response, $httpErrors) {
-        $stack = \GuzzleHttp\HandlerStack::create(new \GuzzleHttp\Handler\MockHandler([$response]));
+    $account = function (array $responses, bool $httpErrors = false) {
+        $stack = \GuzzleHttp\HandlerStack::create(new \GuzzleHttp\Handler\MockHandler($responses));
         $http  = new \GuzzleHttp\Client(['handler' => $stack, 'http_errors' => $httpErrors]);
 
-        return (new \WoowUpV2\Endpoints\Account('https://api.woowup.com', 'apikey', $http))->country();
+        return new \WoowUpV2\Endpoints\Account('https://api.woowup.com', 'apikey', $http);
     };
     $ok = function ($payload) {
         return new \GuzzleHttp\Psr7\Response(200, [], json_encode(['payload' => $payload, 'code' => 'ok']));
     };
+    $down = new \GuzzleHttp\Exception\ConnectException('down', new \GuzzleHttp\Psr7\Request('GET', '/account'));
 
     foreach ([
-        'country COL → COL'         => [$ok(['country' => 'COL']), 'COL'],
-        'no country → null'         => [$ok(['app_id' => 1]), null],
-        'lowercase country → null'  => [$ok(['country' => 'col']), null],
-        '500 → null'                => [new \GuzzleHttp\Psr7\Response(500, [], '{}'), null],
+        'country COL → COL'               => [$ok(['country' => 'COL']), 'COL'],
+        'no country → null'               => [$ok(['app_id' => 1]), null],
+        'lowercase country → null'        => [$ok(['country' => 'col']), null],
+        '500 → null'                      => [new \GuzzleHttp\Psr7\Response(500, [], '{}'), null],
         '400 thrown by the client → null' => [new \GuzzleHttp\Psr7\Response(400, [], '{}'), null, true],
-        'network error → null'      => [new \GuzzleHttp\Exception\ConnectException('down', new \GuzzleHttp\Psr7\Request('GET', '/account')), null],
+        'network error → null'            => [$down, null],
     ] as $label => $case) {
-        check($country($case[0], $case[2] ?? false) === $case[1], $label);
+        check($account([$case[0]], $case[2] ?? false)->country() === $case[1], $label);
     }
 
-    $repeated = function (array $responses) {
-        $stack   = \GuzzleHttp\HandlerStack::create(new \GuzzleHttp\Handler\MockHandler($responses));
-        $account = new \WoowUpV2\Endpoints\Account('https://api.woowup.com', 'apikey', new \GuzzleHttp\Client(['handler' => $stack, 'http_errors' => false]));
-        $account->country();
-
-        return $account->country();
-    };
-    $down = new \GuzzleHttp\Exception\ConnectException('down', new \GuzzleHttp\Psr7\Request('GET', '/account'));
-    check($repeated([$ok(['country' => 'COL'])]) === 'COL', 'second call reuses the first answer without another GET');
-    check($repeated([$down, $ok(['country' => 'COL'])]) === 'COL', 'a failed GET is retried on the next call');
+    foreach ([
+        'second call reuses the answer without another GET' => [[$ok(['country' => 'COL'])], 'COL'],
+        'second call reuses a failure without another GET'  => [[$down, $ok(['country' => 'COL'])], null],
+    ] as $label => $case) {
+        $reused = $account($case[0]);
+        $reused->country();
+        check($reused->country() === $case[1], $label);
+    }
 }
 
 echo "\n$passed passed, $failed failed\n";

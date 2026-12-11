@@ -23,14 +23,10 @@ class TelephoneFormatter
         '54', '56', '57', '52', '51', '598', '595', '593', '58', '55', '591', '507'
     ];
 
-    /**
-     * Local dialing format per account country (ISO 3166 alpha-3): country code and a regex for
-     * the whole local number, trunk prefix included, capturing the national number.
-     */
     private const LOCAL_FORMAT = [
         'COL' => ['code' => '57',  'local' => '/^(3\d{9}|60\d{8})$/'],
         'ECU' => ['code' => '593', 'local' => '/^0?(9\d{8}|[2-7]\d{7})$/'],
-        'PAN' => ['code' => '507', 'local' => '/^(6\d{7})$/'],
+        'PAN' => ['code' => '507', 'local' => '/^6\d{7}$/'],
     ];
 
     private $countryIso3;
@@ -210,9 +206,9 @@ class TelephoneFormatter
 			return $telephone;
 		}
 
-        $local = $this->addCodeToLocalNumber($telephone);
-        if ($local !== null) {
-            return $local;
+        $withCode = $this->addCodeToLocalNumber($telephone);
+        if ($withCode !== null) {
+            return $withCode;
         }
 
         foreach (self::COUNTRY_CODE as $countryCode) {
@@ -231,15 +227,11 @@ class TelephoneFormatter
     private function addCodeToLocalNumber(string $telephone): ?string
     {
         $format = self::LOCAL_FORMAT[$this->countryIso3] ?? null;
-        if ($format === null) {
+        if ($format === null || !preg_match($format['local'], $telephone)) {
             return null;
         }
 
-        if (!preg_match($format['local'], $telephone, $m)) {
-            return null;
-        }
-
-        return '+' . $format['code'] . $m[1];
+        return '+' . $format['code'] . $telephone;
     }
 
     /**

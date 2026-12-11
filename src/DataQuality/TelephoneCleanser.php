@@ -81,12 +81,12 @@ class TelephoneCleanser
 			return false;
 		}
 
-		// When the account's code was added, the validators judge the number as it arrived: the "+"
+		// When the account's code was added, the validators judge the number without that code: the "+"
 		// hides it from SequenceValidator and the code can form a run of repeated digits with it.
-		$asArrived = $this->countrylessFormatter !== null ? $this->countrylessFormatter->clean($telephone) : $cleanedTelephone;
-		$valid = $asArrived === $cleanedTelephone
+		$withoutAccountCode = $this->countrylessFormatter !== null ? $this->countrylessFormatter->clean($telephone) : $cleanedTelephone;
+		$valid = $withoutAccountCode === $cleanedTelephone
 			? $this->passesValidators($cleanedTelephone)
-			: $this->isPlausible(ltrim($asArrived, '+'));
+			: $this->isPlausible(ltrim($withoutAccountCode, '+'));
 
 		if (!$valid) {
 			return false;

@@ -7,8 +7,8 @@ namespace WoowUpV2\Endpoints;
 class Account extends Endpoint
 {
     protected $appId;
-    private $country;
-    private $countryRead = false;
+    /** @var string|null|false false until GET /account is read */
+    private $country = false;
     public function __construct($host, $apikey, $http = null, $appId = null)
     {
         parent::__construct($host, $apikey, $http);
@@ -46,30 +46,22 @@ class Account extends Endpoint
     }
 
     /**
-     * Kept after the first readable answer: a long-running worker sets it again on every message of a
-     * cached client, and the account's country does not change mid-process. A failed GET is retried.
+     * Kept after the first read, a failure included, like Users::multiIdentifiers(): a long-running
+     * worker sets it again on every message of a cached client, and a failing GET retries for minutes.
      */
     public function country(): ?string
     {
-        if ($this->countryRead) {
+        if ($this->country !== false) {
             return $this->country;
         }
 
         try {
-            $payload = $this->accountPayload();
-        } catch (\Exception $e) {
-            return null;
+            $country = $this->accountPayload()['country'] ?? null;
+        } catch (\Throwable $e) {
+            $country = null;
         }
 
-        if ($payload === null) {
-            return null;
-        }
-
-        $country           = $payload['country'] ?? null;
-        $this->country     = is_string($country) && preg_match('/^[A-Z]{3}$/', $country) ? $country : null;
-        $this->countryRead = true;
-
-        return $this->country;
+        return $this->country = is_string($country) && preg_match('/^[A-Z]{3}$/', $country) ? $country : null;
     }
 
     private function accountPayload(): ?array
