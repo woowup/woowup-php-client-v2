@@ -58,6 +58,7 @@ class Account extends Endpoint
         try {
             $country = $this->accountPayload()['country'] ?? null;
         } catch (\Throwable $e) {
+            error_log('[WARNING] [WoowupClient] Could not read the account country from GET /account: ' . $e->getMessage());
             $country = null;
         }
 
