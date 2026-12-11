@@ -37,16 +37,39 @@ class Account extends Endpoint
      */
     public function multidentificatorSettings()
     {
+        $payload  = $this->accountPayload();
+        $settings = $payload['multidentificator_settings'] ?? null;
+
+        return is_array($settings) && !empty($settings) ? $settings : null;
+    }
+
+    /**
+     * The account's country (GET /account → payload.country), ISO 3166 alpha-3 such as "COL".
+     */
+    public function country(): ?string
+    {
+        try {
+            $payload = $this->accountPayload();
+        } catch (\Exception $e) {
+            return null;
+        }
+
+        $country = $payload['country'] ?? null;
+
+        return is_string($country) && preg_match('/^[A-Z]{3}$/', $country) ? $country : null;
+    }
+
+    private function accountPayload(): ?array
+    {
         $response = $this->get($this->host . '/account', []);
 
         if ($response->getStatusCode() != Endpoint::HTTP_OK) {
             return null;
         }
 
-        $data     = json_decode((string) $response->getBody(), true);
-        $settings = isset($data['payload']['multidentificator_settings']) ? $data['payload']['multidentificator_settings'] : null;
+        $data = json_decode((string) $response->getBody(), true);
 
-        return is_array($settings) && !empty($settings) ? $settings : null;
+        return isset($data['payload']) && is_array($data['payload']) ? $data['payload'] : null;
     }
 
     public function getAppId()

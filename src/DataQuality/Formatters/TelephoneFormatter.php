@@ -20,12 +20,25 @@ class TelephoneFormatter
 	private $characterCleanser;
 
     const COUNTRY_CODE = [
-        '54', '56', '57', '52', '51', '598', '595', '593', '58', '55', '591'
+        '54', '56', '57', '52', '51', '598', '595', '593', '58', '55', '591', '507'
     ];
 
-	public function __construct()
+    /**
+     * Local dialing format per account country (ISO 3166 alpha-3): country code and a regex for
+     * the whole local number, trunk prefix included, capturing the national number.
+     */
+    private const LOCAL_FORMAT = [
+        'COL' => ['code' => '57',  'local' => '/^(3\d{9}|60\d{8})$/'],
+        'ECU' => ['code' => '593', 'local' => '/^0?(9\d{8}|[2-7]\d{7})$/'],
+        'PAN' => ['code' => '507', 'local' => '/^(6\d{7})$/'],
+    ];
+
+    private $countryIso3;
+
+	public function __construct(?string $countryIso3 = null)
 	{
 		$this->characterCleanser = new CharacterCleanser();
+		$this->countryIso3 = $countryIso3;
 	}
 
     /**
@@ -197,6 +210,11 @@ class TelephoneFormatter
 			return $telephone;
 		}
 
+        $local = $this->addCodeToLocalNumber($telephone);
+        if ($local !== null) {
+            return $local;
+        }
+
         foreach (self::COUNTRY_CODE as $countryCode) {
             if (strpos($telephone, $countryCode) === 0) {
                 return '+' . $telephone;
@@ -205,6 +223,29 @@ class TelephoneFormatter
 
 		return $telephone;
 	}
+
+    /**
+     * Adds the account country's code to a number in that country's local format, so "3001234567"
+     * and "+573001234567" come out the same. It runs before the generic country-code check because
+     * a local number can start like another country's code: an Ecuadorian landline "59812345" is not Uruguay's.
+     * The shape is matched, not just the length, so "5718472905" (Bogotá with the code) is left alone.
+     *
+     * @param string $telephone Digits only, without "+"
+     * @return string|null null when the account country is unknown or the number is not local
+     */
+    private function addCodeToLocalNumber(string $telephone): ?string
+    {
+        $format = self::LOCAL_FORMAT[$this->countryIso3] ?? null;
+        if ($format === null) {
+            return null;
+        }
+
+        if (!preg_match($format['local'], $telephone, $m)) {
+            return null;
+        }
+
+        return '+' . $format['code'] . $m[1];
+    }
 
     /**
      * Removes the trunk "0" that some sources keep after the country code.

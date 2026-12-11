@@ -25,6 +25,7 @@ class DataCleanser
 
     private static ?TldCorrector $globalTldCorrector = null;
     private static bool $globalMicrosoftValidation = false;
+    private static ?string $globalTelephoneCountry = null;
 
     /**
      * Configure a TldCorrector that will be used by all DataCleanser instances created afterwards.
@@ -62,6 +63,21 @@ class DataCleanser
         return self::$globalMicrosoftValidation;
     }
 
+    /**
+     * Account country (ISO 3166 alpha-3, e.g. "COL") used to give local telephones their country code.
+     * Same lifecycle as configureGlobalTldCorrector(): applies to DataCleanser instances created afterwards,
+     * and callers processing several accounts in one process set it again for every account, passing null to clear.
+     */
+    public static function configureGlobalTelephoneCountry(?string $countryIso3): void
+    {
+        self::$globalTelephoneCountry = $countryIso3 === null ? null : strtoupper($countryIso3);
+    }
+
+    public static function getGlobalTelephoneCountry(): ?string
+    {
+        return self::$globalTelephoneCountry;
+    }
+
     public function setTldCorrector(TldCorrector $corrector): void
     {
         $this->email = new EmailCleanser($corrector, self::$globalMicrosoftValidation);
@@ -71,7 +87,7 @@ class DataCleanser
     {
         $this->email            = new EmailCleanser(self::$globalTldCorrector, self::$globalMicrosoftValidation);
         $this->names            = new NamesCleanser();
-        $this->telephone        = new TelephoneCleanser();
+        $this->telephone        = new TelephoneCleanser(self::$globalTelephoneCountry);
         $this->street           = new StreetCleanser();
         $this->postcode         = new PostcodeCleanser();
         $this->gender           = new GenderCleanser();

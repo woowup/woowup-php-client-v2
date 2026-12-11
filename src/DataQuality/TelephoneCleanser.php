@@ -30,9 +30,12 @@ class TelephoneCleanser
 	 */
 	private $validators;
 
-	public function __construct()
+	private $countrylessFormatter;
+
+	public function __construct(?string $countryIso3 = null)
 	{
-		$this->formatter = new TelephoneFormatter();
+		$this->formatter = new TelephoneFormatter($countryIso3);
+		$this->countrylessFormatter = $countryIso3 === null ? null : new TelephoneFormatter();
 		$this->validators = [
 			new NumericValidator(),
 			new LengthValidator(8, 15), // min: 8, max: 15 (E.164 standard)
@@ -78,7 +81,14 @@ class TelephoneCleanser
 			return false;
 		}
 
-		if (!$this->passesValidators($cleanedTelephone)) {
+		// When the account's code was added, the validators judge the number as it arrived: the "+"
+		// hides it from SequenceValidator and the code can form a run of repeated digits with it.
+		$asArrived = $this->countrylessFormatter !== null ? $this->countrylessFormatter->clean($telephone) : $cleanedTelephone;
+		$valid = $asArrived === $cleanedTelephone
+			? $this->passesValidators($cleanedTelephone)
+			: $this->isPlausible(ltrim($asArrived, '+'));
+
+		if (!$valid) {
 			return false;
 		}
 
