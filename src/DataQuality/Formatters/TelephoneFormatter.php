@@ -225,13 +225,8 @@ class TelephoneFormatter
 	}
 
     /**
-     * Adds the account country's code to a number in that country's local format, so "3001234567"
-     * and "+573001234567" come out the same. It runs before the generic country-code check because
-     * a local number can start like another country's code: an Ecuadorian landline "59812345" is not Uruguay's.
-     * The shape is matched, not just the length, so "5718472905" (Bogotá with the code) is left alone.
-     *
-     * @param string $telephone Digits only, without "+"
-     * @return string|null null when the account country is unknown or the number is not local
+     * Runs before the generic country-code check: an Ecuadorian landline "59812345" is not Uruguay's.
+     * The shape is matched, not the length, so "5718472905" (Bogotá already with the code) is left alone.
      */
     private function addCodeToLocalNumber(string $telephone): ?string
     {

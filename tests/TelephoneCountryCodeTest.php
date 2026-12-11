@@ -141,6 +141,17 @@ if (!is_file($autoload)) {
     ] as $label => $case) {
         check($country($case[0], $case[2] ?? false) === $case[1], $label);
     }
+
+    $repeated = function (array $responses) {
+        $stack   = \GuzzleHttp\HandlerStack::create(new \GuzzleHttp\Handler\MockHandler($responses));
+        $account = new \WoowUpV2\Endpoints\Account('https://api.woowup.com', 'apikey', new \GuzzleHttp\Client(['handler' => $stack, 'http_errors' => false]));
+        $account->country();
+
+        return $account->country();
+    };
+    $down = new \GuzzleHttp\Exception\ConnectException('down', new \GuzzleHttp\Psr7\Request('GET', '/account'));
+    check($repeated([$ok(['country' => 'COL'])]) === 'COL', 'second call reuses the first answer without another GET');
+    check($repeated([$down, $ok(['country' => 'COL'])]) === 'COL', 'a failed GET is retried on the next call');
 }
 
 echo "\n$passed passed, $failed failed\n";

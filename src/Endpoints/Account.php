@@ -7,6 +7,8 @@ namespace WoowUpV2\Endpoints;
 class Account extends Endpoint
 {
     protected $appId;
+    private $country;
+    private $countryRead = false;
     public function __construct($host, $apikey, $http = null, $appId = null)
     {
         parent::__construct($host, $apikey, $http);
@@ -44,19 +46,30 @@ class Account extends Endpoint
     }
 
     /**
-     * The account's country (GET /account → payload.country), ISO 3166 alpha-3 such as "COL".
+     * Kept after the first readable answer: a long-running worker sets it again on every message of a
+     * cached client, and the account's country does not change mid-process. A failed GET is retried.
      */
     public function country(): ?string
     {
+        if ($this->countryRead) {
+            return $this->country;
+        }
+
         try {
             $payload = $this->accountPayload();
         } catch (\Exception $e) {
             return null;
         }
 
-        $country = $payload['country'] ?? null;
+        if ($payload === null) {
+            return null;
+        }
 
-        return is_string($country) && preg_match('/^[A-Z]{3}$/', $country) ? $country : null;
+        $country           = $payload['country'] ?? null;
+        $this->country     = is_string($country) && preg_match('/^[A-Z]{3}$/', $country) ? $country : null;
+        $this->countryRead = true;
+
+        return $this->country;
     }
 
     private function accountPayload(): ?array
