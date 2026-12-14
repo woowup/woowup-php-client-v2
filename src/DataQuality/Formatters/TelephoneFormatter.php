@@ -116,8 +116,14 @@ class TelephoneFormatter
         $hasPlus = $telephone[0] === '+';
         $cleanNumber = $hasPlus ? substr($telephone, 1) : $telephone;
 
+        $local = self::LOCAL_FORMAT[$this->countryIso3]['local'] ?? null;
+        $accountCode = self::LOCAL_FORMAT[$this->countryIso3]['code'] ?? null;
+
         foreach ($this->countryCodes as $code) {
             if (strpos($cleanNumber, $code . $code) === 0) {
+                if ($code === $accountCode && preg_match($local, substr($cleanNumber, strlen($code)))) {
+                    continue;
+                }
                 $cleanNumber = substr($cleanNumber, strlen($code));
                 return $hasPlus ? '+' . $cleanNumber : $cleanNumber;
             }
